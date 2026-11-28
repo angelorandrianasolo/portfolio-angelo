@@ -1559,6 +1559,10 @@ section:not(.hero) h2 {
         display: flex;
         flex-direction: column;
         align-items: center;
+        /* Empeche le mot le plus long (« Randrianasolo ») d'elargir le
+           bloc au-dela du conteneur : les lettres seraient coupees. */
+        min-width: 0;
+        max-width: 100%;
     }
 
     .hero-description {
@@ -1664,7 +1668,10 @@ section:not(.hero) h2 {
     }
 
     .hero-content h1 {
-        font-size: 40px;
+        /* « Randrianasolo » (Syne) mesure ~11 px de large par px de
+           police : 7.6vw garantit que le mot tient dans les 90% du
+           conteneur, meme sur un ecran de 320 px. */
+        font-size: min(7.6vw, 40px);
     }
 
     .hero-visual {
