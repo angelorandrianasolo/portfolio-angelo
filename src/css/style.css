@@ -821,7 +821,7 @@ section:not(.hero) h2 {
 
 .skills-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
     gap: 22px;
 }
 
@@ -889,7 +889,7 @@ section:not(.hero) h2 {
 
 .projects-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
     gap: 28px;
 }
 
@@ -1094,7 +1094,7 @@ section:not(.hero) h2 {
 
 .contact-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(275px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(275px, 100%), 1fr));
     gap: 22px;
 }
 
@@ -1227,7 +1227,7 @@ section:not(.hero) h2 {
 
 .form-row {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
     gap: 18px;
 }
 
@@ -1850,7 +1850,7 @@ section:not(.hero) h2 {
 
 .services-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
     gap: 24px;
 }
 
@@ -2024,7 +2024,7 @@ section:not(.hero) h2 {
 
 .arch-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
     gap: 24px;
 }
 
@@ -2169,7 +2169,7 @@ section:not(.hero) h2 {
    ========================================================= */
 
 .projects-grid {
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
 }
 
 .project-cover {
@@ -2329,7 +2329,7 @@ section:not(.hero) h2 {
 
 .github-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(285px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
     gap: 22px;
 }
 
