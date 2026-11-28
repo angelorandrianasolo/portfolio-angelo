@@ -1751,6 +1751,32 @@ section:not(.hero) h2 {
     }
 }
 
+/* Tres petits ecrans (320 px type iPhone SE 1) : le bloc photo doit
+   tenir dans les 90% du conteneur, sinon il deborde des deux cotes. */
+@media (max-width: 360px) {
+
+    .hero-visual {
+        width: 264px;
+        height: 264px;
+    }
+
+    .hero-chips { --radius: 100px; }
+
+    .hero-avatar {
+        width: 170px;
+        height: 170px;
+    }
+
+    .avatar-initials {
+        font-size: 56px;
+    }
+
+    .float-chip {
+        font-size: 11px;
+        padding: 6px 11px;
+    }
+}
+
 /* ==============================
    15. ACCESSIBILITE / REDUCTION DES ANIMATIONS
 ============================== */
