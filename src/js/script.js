@@ -1056,18 +1056,102 @@ function repoCard(repo) {
         </a>`;
 }
 
+/**
+ * Nom GitHub lu dans la page (lien du profil) : evite de dupliquer la
+ * configuration serveur dans le front.
+ */
+function githubUsername() {
+    const link = document.querySelector('a[href*="github.com/"]');
+    const match = link && link.getAttribute("href").match(/github\.com\/([^/?#]+)/);
+    return match ? match[1] : null;
+}
+
+/**
+ * Repli direct : l'API GitHub repond en CORS (Access-Control-Allow-
+ * Origin: *), le navigateur peut donc l'interroger lui-meme avec sa
+ * propre adresse IP quand le proxy du serveur est en panne ou
+ * rate-limite.
+ */
+async function fetchGithubDirect() {
+    const username = githubUsername();
+    if (!username) return null;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+
+    try {
+        const response = await fetch(
+            `https://api.github.com/users/${encodeURIComponent(username)}` +
+                "/repos?sort=updated&direction=desc&per_page=8",
+            { signal: controller.signal }
+        );
+        if (!response.ok) return null;
+
+        const raw = await response.json();
+        if (!Array.isArray(raw)) return null;
+
+        return raw
+            .filter((repo) => repo && !repo.fork)
+            .slice(0, 8)
+            .map((repo) => ({
+                name: repo.name,
+                description: repo.description || "",
+                url: repo.html_url,
+                homepage: repo.homepage || "",
+                language: repo.language || "",
+                stars: repo.stargazers_count || 0,
+                forks: repo.forks_count || 0,
+                topics: repo.topics || [],
+                updated_at: repo.pushed_at,
+                is_fork: false
+            }));
+    } catch (error) {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * Liste des depots : proxy serveur (mis en cache) d'abord, avec une
+ * seconde tentative apres un cold start Render, puis repli direct
+ * depuis le navigateur. Renvoie un tableau ([]) ou null si tout echoue.
+ */
+async function fetchGithubRepos() {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        let payload = null;
+        try {
+            payload = await api("/api/github/repos/");
+        } catch (error) {
+            if (attempt === 0) {
+                // Render endormi : il se reveille en quelques secondes.
+                await new Promise((resolve) => setTimeout(resolve, 2500));
+                continue;
+            }
+            break;
+        }
+
+        // Reponse 200 sans « detail » : depots valides, ou liste
+        // reellement vide. Un « detail » veut dire que le proxy a echoue.
+        if (!payload || !payload.detail) {
+            return (payload && payload.results) || [];
+        }
+        break;
+    }
+    return fetchGithubDirect();
+}
+
 async function loadGithub() {
     if (!githubGrid) return;
 
     githubGrid.setAttribute("aria-busy", "true");
 
     try {
-        const payload = await api("/api/github/repos/");
-        const repos = (payload && payload.results) || [];
+        const repos = await fetchGithubRepos();
 
-        if (payload && payload.detail) {
-            // API GitHub en panne : message explicite, reponse 200,
-            // donc aucune erreur console.
+        if (!repos) {
+            // Proxy et repli direct tous en echec : message explicite,
+            // reponse 200, donc aucune erreur console.
             githubGrid.innerHTML = stateBlock(
                 "github.unavailableTitle", "github.unavailable"
             );
