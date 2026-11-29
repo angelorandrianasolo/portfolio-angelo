@@ -64,6 +64,19 @@ def robot(ua: str) -> str:
     return ""
 
 
+# Un script n'est pas un visiteur : Python-urllib, curl, requests… Ces
+# agents arrivent en rafale quand un test vise la mise en production.
+_SCRIPTS = re.compile(
+    r"python-|python/|curl/|wget/|httpx/|scrapy|aiohttp|requests/",
+    re.I,
+)
+
+
+def est_script(ua: str) -> bool:
+    """True si le user-agent vient d'un script plutot que d'un navigateur."""
+    return bool(_SCRIPTS.search(ua or ""))
+
+
 def _version(pattern: str, ua: str, entier: bool = True) -> str:
     """Renvoie la version capturee par `pattern`, sans la partie mineure.
 
@@ -166,6 +179,10 @@ def appareil(ua: str) -> str:
     """Appareil lisible (« iPhone », « Samsung SM-G991B », « PC Windows »)."""
     if robot(ua):
         return "Robot"
+    if est_script(ua):
+        # « Script » plutot que « Inconnu » : la colonne dit alors ce que
+        # la pastille « Robot » confirme, et « Python » reste en navigateur.
+        return "Script"
     if "iPhone" in ua:
         return "iPhone"
     if "iPad" in ua:

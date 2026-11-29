@@ -90,6 +90,19 @@ check("modele nu marque", ua.depuis_modele("SM-G991B") == "Samsung SM-G991B",
       ua.depuis_modele("SM-G991B"))
 check("jeton Chrome ignore", ua.depuis_modele("K") == "", ua.depuis_modele("K"))
 
+# Un script n'est pas un visiteur : il doit se lire « Script / Python »
+# plutot que « Inconnu », et sortir des totaux du tableau de bord.
+from core.views import BOT_PATTERN
+
+UA_SCRIPTE = "Python-urllib/3.14"
+l = ua.lecture_complete(UA_SCRIPTE)
+check("UA script",
+      (l["appareil"], l["systeme"], l["navigateur"]) == ("Script", "", "Python"), l)
+check("script reconnu", ua.est_script(UA_SCRIPTE))
+check("vrai navigateur n'est pas un script", not ua.est_script(UA_IPHONE))
+check("script marque robot", bool(BOT_PATTERN.search(UA_SCRIPTE)))
+check("vrai visiteur n'est pas robot", not BOT_PATTERN.search(UA_IPHONE))
+
 
 # ---------------------------------------------------------------------------
 # 2. Enregistrement d'une visite enrichie

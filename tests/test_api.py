@@ -27,10 +27,19 @@ def csrf_token():
     return ""
 
 
+# Un agent de navigateur : celui d'urllib (« Python-urllib ») est reconnu
+# comme script, exclu des compteurs publics, et la visite passerait pour
+# un robot — ce que le test « bootstrap public » verrait comme un echec.
+UA_NAVIGATEUR = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
 def call(method, path, body=None, ctype="application/json", form=False):
     url = BASE + path
     data = None
-    headers = {"X-CSRFToken": csrf_token()}
+    headers = {"X-CSRFToken": csrf_token(), "User-Agent": UA_NAVIGATEUR}
     if body is not None:
         if form:
             data = urllib.parse.urlencode(body).encode()

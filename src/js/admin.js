@@ -1044,7 +1044,11 @@ function lireUserAgent(brut) {
 
     let appareil = "";
     const modele = s.match(/Android[^;)]*;\s*([^;)]+?)(?:\s*Build\/[^;)]*)?[;)]/);
-    if (/iPhone/.test(s)) appareil = "iPhone";
+    if (/python-|python\/|curl\/|wget\/|httpx\/|scrapy|aiohttp|requests\//i.test(s)) {
+        // Meme regle que `core/ua.py` : un script s'affiche « Script »
+        // plutot que « Inconnu ».
+        appareil = "Script";
+    } else if (/iPhone/.test(s)) appareil = "iPhone";
     else if (/iPad/.test(s)) appareil = "iPad";
     else if (/Windows Phone/.test(s)) appareil = "Windows Phone";
     else if (/Android/.test(s)) {
@@ -1068,6 +1072,9 @@ function lireUserAgent(brut) {
     else if (/CriOS\//.test(s)) navigateur = avec(/CriOS\/([\d.]+)/, "Chrome");
     else if (/Chrome\//.test(s)) navigateur = avec(/Chrome\/([\d.]+)/, "Chrome");
     else if (/Safari\//.test(s) && /Version\//.test(s)) navigateur = avec(/Version\/([\d.]+)/, "Safari");
+    else if (/curl\//i.test(s)) navigateur = "curl";
+    else if (/python|requests/i.test(s)) navigateur = "Python";
+    else if (/wget/i.test(s)) navigateur = "Wget";
 
     return { appareil, systeme, navigateur };
 }

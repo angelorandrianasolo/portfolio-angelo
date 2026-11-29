@@ -40,7 +40,10 @@ THUMB_MAX_EDGE = 900
 
 BOT_PATTERN = re.compile(
     r"bot|crawler|spider|crawling|slurp|bingpreview|facebookexternalhit"
-    r"|headless|lighthouse|preview|uptime|monitor",
+    r"|headless|lighthouse|preview|uptime|monitor"
+    # Scripts et sondes : aucun humain derriere. Exclus des totaux du
+    # tableau de bord et de la geolocalisation.
+    r"|python-|python/|curl/|wget/|httpx/|scrapy|aiohttp|requests/",
     re.I,
 )
 
@@ -473,8 +476,14 @@ def _retrogeolocaliser(visites):
     reste fiable, la ville est approximative. Un lot limite par appel,
     ecrit en base une seule fois — le prochain appel ne le refait pas.
     """
+    # On ne reprend que les IP jamais interrogees : une IP deja teste et
+    # sans ville occuperait un des 10 emplacements du lot a chaque appel,
+    # et bloquerait ainsi tout le reste du rattrapage.
     manquantes = [
-        v for v in visites if not v.city and v.ip and not v.is_bot
+        v
+        for v in visites
+        if not v.city and v.ip and not v.is_bot
+        and cache.get(f"geo:{v.ip}") is None
     ][:GEO_RETRO_LOT]
     if not manquantes:
         return
