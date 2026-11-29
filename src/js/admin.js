@@ -114,6 +114,9 @@ const ADMIN_I18N = {
         "visits.unknown": "Inconnu",
         "visits.device": "Système · écran",
         "visits.context": "Langue · fuseau horaire",
+        "visits.thAction": "Action",
+        "visits.confirmDelete": "Supprimer définitivement cette visite ?",
+        "visits.deleted": "Visite supprimée.",
 
         "cv.kicker": "Document",
         "cv.title": "Curriculum vitæ",
@@ -344,6 +347,9 @@ const ADMIN_I18N = {
         "visits.unknown": "Unknown",
         "visits.device": "OS · screen",
         "visits.context": "Language · timezone",
+        "visits.thAction": "Action",
+        "visits.confirmDelete": "Permanently delete this visit?",
+        "visits.deleted": "Visit deleted.",
 
         "cv.kicker": "Document",
         "cv.title": "Curriculum vitæ",
@@ -1163,6 +1169,12 @@ function ligneVisite(visit, frequences) {
                         : ""}
                 </td>
                 <td>${sourceVisite(visit.referrer)}</td>
+                <td class="cell-action">
+                    <button type="button" class="btn btn-danger btn-sm"
+                            data-action="delete-visit" data-id="${visit.id}">${
+                                t("common.delete")
+                            }</button>
+                </td>
             </tr>`;
 }
 
@@ -1195,6 +1207,41 @@ $("#visits-limit").addEventListener("change", event => {
     loadVisits();
 });
 $("#refresh-visits").addEventListener("click", loadVisits);
+
+// Suppression d'une ligne : on confirme, on retire la ligne, on decremente
+// le compteur — sans recharger tout le tableau, qui bougerait sous les yeux.
+$("#visits-table tbody").addEventListener("click", async event => {
+    const button = event.target.closest('[data-action="delete-visit"]');
+    if (!button) return;
+
+    if (!window.confirm(t("visits.confirmDelete"))) return;
+
+    button.disabled = true;
+    try {
+        await api("/api/admin/visits/" + button.dataset.id + "/", {
+            method: "DELETE"
+        });
+        button.closest("tr").remove();
+        toast(t("visits.deleted"), "ok");
+
+        const badge = $("#count-visits");
+        if (badge) {
+            const total = parseInt(badge.textContent, 10);
+            if (!Number.isNaN(total)) {
+                badge.textContent = String(Math.max(total - 1, 0));
+            }
+        }
+
+        // Derniere ligne partie : on retombe sur le message « vide ».
+        if (!$("#visits-table tbody").querySelector("tr")) {
+            const empty = $("#visits-empty");
+            if (empty) empty.hidden = false;
+        }
+    } catch (error) {
+        button.disabled = false;
+        toast(error.message, "error");
+    }
+});
 
 
 // ---------------------------------------------------------

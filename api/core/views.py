@@ -764,6 +764,19 @@ def admin_visits(request):
 
 
 @admin_required
+@require_http_methods(["DELETE"])
+def admin_visit_delete(request, pk):
+    """Supprime une ligne du journal des visiteurs.
+
+    Le compteur du tableau de bord se recalcule tout seul a chaque
+    lecture : il n'y a rien a mettre a jour ici.
+    """
+    visite = get_object_or_404(Visit, pk=pk)
+    visite.delete()
+    return JsonResponse({"detail": "Visite supprimee."})
+
+
+@admin_required
 @require_http_methods(["GET"])
 def admin_cv_stats(request):
     limit = min(as_int(request.GET.get("limit"), 100), 500)

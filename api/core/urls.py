@@ -23,6 +23,7 @@ urlpatterns = [
     # --- Back-office : statistiques ------------------------------------
     path("admin/overview/", views.admin_overview),
     path("admin/visits/", views.admin_visits),
+    path("admin/visits/<int:pk>/", views.admin_visit_delete),
     path("admin/cv/", views.admin_cv_stats),
 
     # --- Back-office : messages de contact ------------------------------

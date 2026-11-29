@@ -879,8 +879,9 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
     white-space: nowrap;
 }
 
-/* Le tableau ne presente AUCUN element qui paraitte coche ou cliquable :
-   les codes et la pastille « Direct » sont de simples textes. */
+/* Les codes et la pastille « Direct » sont de simples textes, jamais
+   des boutons : la seule action du tableau est le bouton « Supprimer »,
+   qui porte sa propre classe. */
 .table td code {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 0.84rem;
@@ -922,6 +923,13 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .table .cell-sub code {
     font-size: 0.77rem;
     color: var(--muted);
+}
+
+/* Colonne d'action : un seul bouton, aligne a droite et jamais coupe
+   en deux lignes. */
+.table .cell-action {
+    white-space: nowrap;
+    text-align: right;
 }
 
 .pill {

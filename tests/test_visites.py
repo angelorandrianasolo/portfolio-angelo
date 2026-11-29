@@ -243,6 +243,32 @@ check("code Huawei marque a l'affichage",
       marquee["device"] == "Huawei LLD-AL20", marquee["device"])
 Visit.objects.filter(pk=visite.pk).update(device="iPhone")
 
+# ---------------------------------------------------------------------------
+# 6. Suppression d'une visite depuis le back-office
+# ---------------------------------------------------------------------------
+reponse = client.delete(f"/api/admin/visits/{visite.pk}/")
+check("suppression : 200", reponse.status_code == 200, reponse.status_code)
+check("suppression : sortie de la base",
+      not Visit.objects.filter(pk=visite.pk).exists())
+check("suppression : reponse exploitable",
+      bool(reponse.json().get("detail")), reponse.json())
+
+reponse = client.delete(f"/api/admin/visits/{visite.pk}/")
+check("suppression d'une visite inconnue : 404",
+      reponse.status_code == 404, reponse.status_code)
+
+cible = Visit.objects.first()
+reponse = client.get(f"/api/admin/visits/{cible.pk}/")
+check("DELETE exige : 405 sur GET",
+      reponse.status_code == 405, reponse.status_code)
+
+# Sans session, rien ne part.
+hors = Client()
+reponse = hors.delete(f"/api/admin/visits/{cible.pk}/")
+check("suppression refusee hors admin",
+      reponse.status_code == 401, reponse.status_code)
+check("visite intacte hors admin", Visit.objects.filter(pk=cible.pk).exists())
+
 print()
 if FAILED:
     print(f"RESULTAT: {len(FAILED)} TEST(S) ECHOUENT")
