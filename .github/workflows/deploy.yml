@@ -26,7 +26,12 @@ jobs:
       - name: Déployer l'API
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-        run: python tools/deploy_render.py
+        run: |
+          if [ -z "$RENDER_API_KEY" ]; then
+            echo "::warning::Secret RENDER_API_KEY absent ou mal nommé — déploiement Render ignoré."
+            exit 0
+          fi
+          python tools/deploy_render.py
 
   front:
     name: Front (Vercel)
@@ -43,4 +48,9 @@ jobs:
       - name: Déployer le front
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: python tools/deploy_vercel.py
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::warning::Secret VERCEL_TOKEN absent ou mal nommé — déploiement Vercel ignoré."
+            exit 0
+          fi
+          python tools/deploy_vercel.py
