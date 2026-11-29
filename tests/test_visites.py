@@ -115,6 +115,29 @@ check("vrai navigateur n'est pas un script", not ua.est_script(UA_IPHONE))
 check("script marque robot", bool(BOT_PATTERN.search(UA_SCRIPTE)))
 check("vrai visiteur n'est pas robot", not BOT_PATTERN.search(UA_IPHONE))
 
+# Nos agents de verification ne sont pas des visiteurs : ni enregistres,
+# ni affiches. Sans ce garde-fou, chaque test ouvre une fausse ligne.
+UA_OPENCODE = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) OpenCode/2.0.29 Chrome/152.0.7977.130 Electron"
+)
+UA_HEADLESS = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36"
+)
+UA_POWERSHELL = (
+    "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) "
+    "WindowsPowerShell/5.1.26100.1"
+)
+for nom, brut in [
+    ("OpenCode", UA_OPENCODE),
+    ("Headless", UA_HEADLESS),
+    ("PowerShell", UA_POWERSHELL),
+]:
+    check(f"automatisation {nom} detectee", ua.est_automatisation(brut), brut)
+    check(f"vrai visiteur n'est pas {nom}",
+          not ua.est_automatisation(UA_IPHONE), UA_IPHONE)
+
 
 # ---------------------------------------------------------------------------
 # 2. Enregistrement d'une visite enrichie
@@ -143,6 +166,23 @@ check("pays conserve", visite.country == "Madagascar", visite.country)
 check("ecran conserve", visite.screen == "1920x1080", visite.screen)
 check("fuseau conserve", visite.timezone == "Europe/Paris", visite.timezone)
 check("IP anonymisee", str(visite.ip).endswith(".0.0"), visite.ip)
+
+# Un agent de test n'est pas un visiteur : la requete est refusee et
+# rien n'est ecrit en base. Nouveau client = nouvelle session, pour
+# contourner le verrou « une visite par session » du client precedent.
+avant = Visit.objects.count()
+client_test = Client(HTTP_USER_AGENT=UA_HEADLESS)
+with mock.patch("core.views.geolocaliser") as geo_test:
+    reponse = client_test.post(
+        "/api/visits/",
+        data='{"path":"/"}',
+        content_type="application/json",
+    )
+check("automatisation refusee", reponse.status_code == 202,
+      reponse.status_code)
+check("automatisation non enregistree", Visit.objects.count() == avant,
+      Visit.objects.count())
+check("automatisation sans geolocalisation", not geo_test.called)
 
 # Un visiteur identifie deux fois porte le meme identifiant : c'est ce
 # qui permet d'afficher « Retour ».

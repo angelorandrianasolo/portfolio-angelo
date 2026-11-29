@@ -77,6 +77,21 @@ def est_script(ua: str) -> bool:
     return bool(_SCRIPTS.search(ua or ""))
 
 
+# Nos propres agents de verification : le site est ouvert pendant les
+# tests (Playwright, navigateur d'OpenCode, PowerShell). Ce ne sont ni
+# des visiteurs ni des robots dont on veuille la trace — ces passages
+# ne doivent jamais apparaitre dans le tableau des visiteurs.
+_AUTOMATISATION = re.compile(
+    r"opencode/|headlesschrome|playwright|windowspowershell",
+    re.I,
+)
+
+
+def est_automatisation(ua: str) -> bool:
+    """True pour un agent de test interne : rien a enregistrer."""
+    return bool(_AUTOMATISATION.search(ua or ""))
+
+
 def _version(pattern: str, ua: str, entier: bool = True) -> str:
     """Renvoie la version capturee par `pattern`, sans la partie mineure.
 

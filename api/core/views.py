@@ -512,6 +512,13 @@ def visit_create(request):
     fields, _ = parse_payload(request)
 
     user_agent = request.META.get("HTTP_USER_AGENT", "")[:1000]
+
+    # Nos propres agents de test (Playwright, OpenCode, PowerShell) ne
+    # sont pas des visiteurs : on n'enregistre rien, pour que le
+    # tableau reste celui du trafic reel.
+    if ua.est_automatisation(user_agent):
+        return JsonResponse({"tracked": False}, status=202)
+
     is_bot = bool(BOT_PATTERN.search(user_agent))
     lecture = ua.lecture_complete(user_agent)
     # Le navigateur peut preciser le modele exact quand le user-agent
