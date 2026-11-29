@@ -1,0 +1,174 @@
+# -*- coding: utf-8 -*-
+"""Tests du champ « Visiteurs » : lecture du user-agent et identite.
+
+Le back-office doit afficher l'appareil, le systeme, le navigateur, la
+ville et un identifiant de retour — jamais la chaine brute seule.
+
+Lancez-le depuis n'importe quel dossier :
+    python tests/test_visites.py
+"""
+import os
+import sys
+import tempfile
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE = os.path.join(ROOT, "api")
+
+os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
+os.environ["DJANGO_DEBUG"] = "1"
+os.environ["DJANGO_DB_PATH"] = os.path.join(tempfile.mkdtemp(), "visites.sqlite3")
+
+sys.path.insert(0, BASE)
+sys.path.insert(0, os.path.dirname(__file__))
+
+import django
+django.setup()
+
+from django.core.management import call_command
+call_command("migrate", "--noinput", verbosity=0)
+
+from django.contrib.auth import get_user_model
+from django.test import Client
+
+from core import ua
+from core.models import Visit
+
+FAILED = []
+
+
+def check(label, condition, detail=""):
+    mark = "OK  " if condition else "KO  "
+    print(f"[{mark}] {label}" + (f"  -> {detail}" if not condition else ""))
+    if not condition:
+        FAILED.append(label)
+
+
+# ---------------------------------------------------------------------------
+# 1. Lecture du user-agent
+# ---------------------------------------------------------------------------
+UA_IPHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) "
+    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 "
+    "Mobile/15E148 Safari/604.1"
+)
+UA_EDGE = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
+)
+UA_SAMSUNG = (
+    "Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 "
+    "Mobile Safari/537.36"
+)
+# Chrome reduit le user-agent public : plus de modele, seulement « K ».
+UA_REDUIT = (
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+)
+UA_MAC = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+UA_GOOGLEBOT = (
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+)
+
+for brut, attendu in [
+    (UA_IPHONE, ("iPhone", "iOS 18.1", "Safari 18")),
+    (UA_EDGE, ("PC Windows", "Windows 10/11", "Edge 131")),
+    (UA_SAMSUNG, ("Samsung SM-S918B", "Android 14", "Chrome 131")),
+    (UA_REDUIT, ("Telephone Android", "Android 10", "Chrome 131")),
+    (UA_MAC, ("Mac", "macOS", "Chrome 131")),
+    (UA_GOOGLEBOT, ("Robot", "", "Googlebot")),
+]:
+    l = ua.lecture_complete(brut)
+    obtenu = (l["appareil"], l["systeme"], l["navigateur"])
+    check(f"UA {attendu[0]}", obtenu == attendu, f"obtenu {obtenu}")
+
+check("modele nu marque", ua.depuis_modele("SM-G991B") == "Samsung SM-G991B",
+      ua.depuis_modele("SM-G991B"))
+check("jeton Chrome ignore", ua.depuis_modele("K") == "", ua.depuis_modele("K"))
+
+
+# ---------------------------------------------------------------------------
+# 2. Enregistrement d'une visite enrichie
+# ---------------------------------------------------------------------------
+client = Client(HTTP_USER_AGENT=UA_IPHONE)
+
+with mock.patch("core.views.geolocaliser",
+                return_value=("Antananarivo", "Madagascar")) as geo:
+    reponse = client.post(
+        "/api/visits/",
+        data='{"path":"/projets","referrer":"https://www.google.com/",'
+             '"visitor_id":"abc-123_XYZ","screen":"1920x1080",'
+             '"language":"fr-FR","timezone":"Europe/Paris"}',
+        content_type="application/json",
+    )
+
+check("visite acceptee", reponse.status_code == 201, reponse.status_code)
+check("geolocalisation demandee", geo.called)
+visite = Visit.objects.get()
+check("appareil en base", visite.device == "iPhone", visite.device)
+check("systeme en base", visite.system == "iOS 18.1", visite.system)
+check("navigateur en base", visite.browser == "Safari 18", visite.browser)
+check("visiteur conserve", visite.visitor_id == "abc-123_XYZ", visite.visitor_id)
+check("ville conservee", visite.city == "Antananarivo", visite.city)
+check("pays conserve", visite.country == "Madagascar", visite.country)
+check("ecran conserve", visite.screen == "1920x1080", visite.screen)
+check("fuseau conserve", visite.timezone == "Europe/Paris", visite.timezone)
+check("IP anonymisee", str(visite.ip).endswith(".0.0"), visite.ip)
+
+# Un visiteur identifie deux fois porte le meme identifiant : c'est ce
+# qui permet d'afficher « Retour ».
+Visit.objects.create(path="/", visitor_id="abc-123_XYZ", user_agent=UA_IPHONE,
+                     ip="41.210.7.9")
+Visit.objects.create(path="/", visitor_id="autre", user_agent=UA_EDGE,
+                     ip="102.213.8.4")
+
+# ---------------------------------------------------------------------------
+# 3. Lecture cote back-office
+# ---------------------------------------------------------------------------
+User = get_user_model()
+if not User.objects.filter(username="angelo").exists():
+    User.objects.create_user(username="angelo", password="x")
+client.force_login(User.objects.get(username="angelo"))
+
+# La retrogeolocalisation appelle un service externe : on le remplace
+# pour que la suite reste hors ligne et deterministe.
+with mock.patch("core.views.geolocaliser",
+                return_value=("Toamasina", "Madagascar")) as retro:
+    reponse = client.get("/api/admin/visits/?limit=10")
+    check("admin repond", reponse.status_code == 200, reponse.status_code)
+    lignes = {l["id"]: l for l in reponse.json()["results"]}
+    check("visites sans ville geolocalisees", retro.called)
+
+premiere = lignes[visite.id]
+check("admin renvoie l'appareil", premiere["device"] == "iPhone", premiere)
+check("admin renvoie la ville", premiere["city"] == "Antananarivo", premiere)
+check("admin renvoie le total", premiere["visits_total"] == 2, premiere)
+check("admin renvoie l'ecran", premiere["screen"] == "1920x1080", premiere)
+check("visiteur solitaire = 1",
+      next(l for l in lignes.values() if l["visitor_id"] == "autre")["visits_total"] == 1)
+
+# ---------------------------------------------------------------------------
+# 4. Visite d'avant la fonctionnalite : identite vide en base
+# ---------------------------------------------------------------------------
+Visit.objects.filter(pk=visite.pk).update(
+    visitor_id="", device="", system="", browser="",
+    screen="", language="", timezone="", city="", country="",
+)
+with mock.patch("core.views.geolocaliser",
+                return_value=("Toamasina", "Madagascar")):
+    reponse = client.get("/api/admin/visits/?limit=10")
+ancienne = {l["id"]: l for l in reponse.json()["results"]}[visite.id]
+check("ancienne visite : appareil relu",
+      ancienne["device"] == "iPhone" and ancienne["browser"] == "Safari 18",
+      ancienne)
+check("ancienne visite : total a zero", ancienne["visits_total"] == 0, ancienne)
+
+print()
+if FAILED:
+    print(f"RESULTAT: {len(FAILED)} TEST(S) ECHOUENT")
+    sys.exit(1)
+print("RESULTAT: TOUS LES TESTS PASSENT")

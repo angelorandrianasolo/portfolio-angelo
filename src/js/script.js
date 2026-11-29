@@ -1223,16 +1223,76 @@ if (cvButton) {
 // 14. SUIVI DES VISITES
 // ========================================
 
+// Cle du visiteur : generee une fois dans le navigateur, jamais envoyee
+// a un tiers. Elle ne sert qu'a reconnaitre un retour sur ce meme
+// navigateur — impossible de remonter a une personne avec elle.
+const VISITEUR_CLE = "portfolio.visiteur";
+
+function identifiantVisiteur() {
+    try {
+        let id = localStorage.getItem(VISITEUR_CLE);
+        if (!id) {
+            id = "";
+            for (let i = 0; i < 16; i++) {
+                id += Math.floor(Math.random() * 16).toString(16);
+            }
+            localStorage.setItem(VISITEUR_CLE, id);
+        }
+        return id;
+    } catch (error) {
+        // Navigation privee ou stockage bloque : la visite reste
+        // enregistree, simplement sans identifiant de retour.
+        return "";
+    }
+}
+
+function fuseauHoraire() {
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    } catch (error) {
+        return "";
+    }
+}
+
+// Chrome et Edge donnent le modele exact quand le user-agent public est
+// reduit (« Android 10; K »). Safari et Firefox n'exposent rien : on
+// renvoie alors une chaine vide et c'est le serveur qui lit le
+// user-agent a la place.
+function modeleAppareil() {
+    try {
+        const donnees = navigator.userAgentData;
+        if (!donnees || typeof donnees.getHighEntropyValues !== "function") {
+            return Promise.resolve("");
+        }
+        return donnees
+            .getHighEntropyValues(["model"])
+            .then(infos => (infos && infos.model ? infos.model.trim() : ""))
+            .catch(() => "");
+    } catch (error) {
+        return Promise.resolve("");
+    }
+}
+
 function trackVisit() {
     // On passe l'objet brut : `api()` ajoute alors l'en-tête
     // `Content-Type: application/json`. Un corps stringifie sans en-tête
     // serait ignore par Django et la visite serait enregistree « / ».
     const body = {
         path: window.location.pathname + window.location.search,
-        referrer: document.referrer || ""
+        referrer: document.referrer || "",
+        visitor_id: identifiantVisiteur(),
+        screen: window.screen && window.screen.width
+            ? `${window.screen.width}x${window.screen.height}`
+            : "",
+        language: navigator.language || "",
+        timezone: fuseauHoraire()
     };
 
-    api("/api/visits/", { method: "POST", body })
+    modeleAppareil()
+        .then(modele => {
+            if (modele) body.model = modele;
+            return api("/api/visits/", { method: "POST", body });
+        })
         .catch(() => null);
 }
 

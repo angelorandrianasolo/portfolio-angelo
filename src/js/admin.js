@@ -102,10 +102,17 @@ const ADMIN_I18N = {
         "visits.limit250": "250 dernières",
         "visits.thDate": "Date",
         "visits.thPage": "Page",
+        "visits.thDevice": "Appareil",
+        "visits.thLocation": "Localisation",
         "visits.thOrigin": "Origine",
         "visits.thBrowser": "Navigateur",
         "visits.empty": "Aucune visite enregistrée.",
         "visits.direct": "Direct",
+        "visits.new": "Nouveau",
+        "visits.returning": "Retour",
+        "visits.bot": "Robot",
+        "visits.unknown": "Inconnu",
+        "visits.context": "Écran · langue · fuseau horaire",
 
         "cv.kicker": "Document",
         "cv.title": "Curriculum vitæ",
@@ -324,10 +331,17 @@ const ADMIN_I18N = {
         "visits.limit250": "Last 250",
         "visits.thDate": "Date",
         "visits.thPage": "Page",
+        "visits.thDevice": "Device",
+        "visits.thLocation": "Location",
         "visits.thOrigin": "Referrer",
         "visits.thBrowser": "Browser",
         "visits.empty": "No visits recorded.",
         "visits.direct": "Direct",
+        "visits.new": "New",
+        "visits.returning": "Returning",
+        "visits.bot": "Bot",
+        "visits.unknown": "Unknown",
+        "visits.context": "Screen · language · timezone",
 
         "cv.kicker": "Document",
         "cv.title": "Curriculum vitæ",
@@ -897,24 +911,128 @@ async function loadVisits() {
 
         if (empty) empty.hidden = true;
 
-        body.innerHTML = data.results.map(visit => `
-            <tr>
-                <td class="primary">${escapeHtml(formatDate(visit.created_at))}</td>
-                <td><code title="${escapeHtml(visit.path)}">${escapeHtml(pageLabel(visit.path))}</code></td>
-                <td><code>${escapeHtml(visit.ip || "—")}</code></td>
-                <td>
-                    ${visit.referrer
-                        ? escapeHtml(truncate(visit.referrer, 42))
-                        : `<span class="pill pill--muted">${t("visits.direct")}</span>`}
-                </td>
-                <td><span class="ua" title="${escapeHtml(visit.user_agent)}">${
-                    escapeHtml(visit.user_agent || "—")
-                }</span></td>
-            </tr>`).join("");
+        const resultats = data.results;
+
+        // Nombre de passages par visiteur dans la fenetre affichee : sert
+        // de repli pour les visites enregistrees avant que le serveur ne
+        // compte lui-meme les retours.
+        const frequences = {};
+        resultats.forEach(visit => {
+            const cle = cleVisiteur(visit);
+            frequences[cle] = (frequences[cle] || 0) + 1;
+        });
+
+        body.innerHTML = resultats.map(visit => ligneVisite(visit, frequences)).join("");
 
     } catch (error) {
         toast(error.message, "error");
     }
+}
+
+// Sites dont on reconnait le nom : « google.com » ne parle a personne,
+// « Google » si.
+const SOURCES_VISITE = {
+    "google.com": "Google",
+    "bing.com": "Bing",
+    "duckduckgo.com": "DuckDuckGo",
+    "yahoo.com": "Yahoo",
+    "qwant.com": "Qwant",
+    "linkedin.com": "LinkedIn",
+    "github.com": "GitHub",
+    "facebook.com": "Facebook",
+    "instagram.com": "Instagram",
+    "twitter.com": "X",
+    "x.com": "X",
+    "youtube.com": "YouTube",
+    "reddit.com": "Reddit",
+    "t.mg": "t.mg"
+};
+
+// Cle d'identite du visiteur : le navigateur en fournit une (anonyme,
+// locale) ; pour les visites plus anciennes, l'IP + le user-agent
+// suffisent a reconnaitre « c'est le meme navigateur ».
+function cleVisiteur(visit) {
+    return visit.visitor_id || `${visit.ip || "?"}|${visit.user_agent || "?"}`;
+}
+
+// Six caracteres, stables : meme entree, meme code affiche.
+function codeVisiteur(cle) {
+    let h = 2166136261;
+    for (let i = 0; i < cle.length; i++) {
+        h ^= cle.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(16).padStart(8, "0").slice(0, 6);
+}
+
+function sourceVisite(referrer) {
+    if (!referrer) {
+        return `<span class="pill pill--muted">${t("visits.direct")}</span>`;
+    }
+    let hote = "";
+    try {
+        hote = new URL(referrer).hostname.replace(/^www\./, "");
+    } catch (error) {
+        hote = truncate(referrer, 24);
+    }
+    const nom = SOURCES_VISITE[hote] || hote;
+    return `<span class="pill pill--off" title="${escapeHtml(referrer)}">${
+        escapeHtml(nom)
+    }</span>`;
+}
+
+function ligneVisite(visit, frequences) {
+    const cle = cleVisiteur(visit);
+    const total = visit.visits_total > 0
+        ? visit.visits_total
+        : (frequences[cle] || 1);
+
+    // Un robot n'est ni « nouveau » ni « retournant » : on le dit.
+    const statut = visit.is_bot
+        ? `<span class="pill pill--warn">${t("visits.bot")}</span>`
+        : total > 1
+            ? `<span class="pill pill--brand">${t("visits.returning")} ×${total}</span>`
+            : `<span class="pill pill--ok">${t("visits.new")}</span>`;
+
+    const contexte = [visit.screen, visit.language, visit.timezone]
+        .filter(Boolean)
+        .join(" · ");
+
+    const ville = visit.city || visit.country || "";
+    const pays = visit.city && visit.country && visit.country !== visit.city
+        ? `<div class="cell-sub">${escapeHtml(visit.country)}</div>`
+        : "";
+
+    return `
+            <tr>
+                <td class="primary">
+                    <div>${escapeHtml(formatDate(visit.created_at))}</div>
+                    <div class="cell-sub">
+                        <code>#${codeVisiteur(cle)}</code>${statut}
+                    </div>
+                </td>
+                <td><code title="${escapeHtml(visit.path)}">${escapeHtml(pageLabel(visit.path))}</code></td>
+                <td title="${escapeHtml([visit.device, visit.system].filter(Boolean).join(" · "))}">
+                    <div class="cell-strong">${escapeHtml(visit.device || t("visits.unknown"))}</div>
+                    ${visit.system
+                        ? `<div class="cell-sub">${escapeHtml(visit.system)}</div>`
+                        : ""}
+                </td>
+                <td title="${escapeHtml(visit.user_agent || "")}">
+                    <div class="cell-strong">${escapeHtml(visit.browser || t("visits.unknown"))}</div>
+                    ${contexte
+                        ? `<div class="cell-sub" title="${escapeHtml(t("visits.context"))}">${escapeHtml(contexte)}</div>`
+                        : ""}
+                </td>
+                <td>
+                    <div class="cell-strong">${escapeHtml(ville || t("visits.unknown"))}</div>
+                    ${pays}
+                    ${visit.ip
+                        ? `<div class="cell-sub"><code>${escapeHtml(visit.ip)}</code></div>`
+                        : ""}
+                </td>
+                <td>${sourceVisite(visit.referrer)}</td>
+            </tr>`;
 }
 
 function truncate(value, length) {

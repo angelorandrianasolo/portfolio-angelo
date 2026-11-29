@@ -901,6 +901,29 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
     font-size: 0.83rem;
 }
 
+/* Deuxieme ligne d'une cellule : complement lisible (systeme, ecran,
+   ville, IP) sous l'information principale en gras. */
+.table .cell-strong {
+    font-weight: 700;
+    color: var(--text);
+}
+
+.table .cell-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 0.79rem;
+    line-height: 1.5;
+}
+
+.table .cell-sub code {
+    font-size: 0.77rem;
+    color: var(--muted);
+}
+
 .pill {
     display: inline-block;
     font-size: 11px;

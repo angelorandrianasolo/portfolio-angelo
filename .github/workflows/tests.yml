@@ -43,7 +43,7 @@ jobs:
           docker compose ps
           docker inspect -f '{{.State.Health.Status}}' angelo-api | grep -q healthy
 
-      - name: Les 6 suites de tests (base vierge + Docker)
+      - name: Les 7 suites de tests (base vierge + Docker)
         run: python tests/run_all.py
 
       - name: Journal de l'API en cas d'échec

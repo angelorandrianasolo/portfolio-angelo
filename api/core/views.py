@@ -29,6 +29,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
+from . import ua
 from .models import ContactMessage, CvDownload, Profile, Project, ProjectPhoto, Visit
 
 THUMB_MAX_EDGE = 900
@@ -384,6 +385,112 @@ def project_list(request):
     )
 
 
+# ---------------------------------------------------------------------------
+# Geolocalisation par IP (ville / pays)
+# ---------------------------------------------------------------------------
+# ipwho.is : gratuit, sans cle d'API, en HTTPS. Appele une seule fois par
+# IP ( resultat mis en cache ) : le back-office n'en depend jamais pour
+# s'afficher — un echec laisse simplement la ville vide.
+GEO_ENDPOINT = "https://ipwho.is/"
+GEO_TIMEOUT = 3
+GEO_CACHE_SECONDS = 24 * 3600
+# Lot de visites retrogeolocalisees par appel a /api/admin/visits/ :
+# au-dela, le tableau deviendrait lent a charger.
+GEO_RETRO_LOT = 10
+GEO_WORKERS = 5
+# Un user-agent de navigateur : le service rejette les requetes Python
+# standard (meme remarque que pour le relais HTTPS du formulaire).
+GEO_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def geolocaliser(ip):
+    """(ville, pays) d'une IP, ou ("", "") si le service est injoignable.
+
+    La lecture est bloquante mais cadrée à `GEO_TIMEOUT` secondes : la
+    visite doit rester enregistrée même si le service ne répond pas.
+    """
+    if not ip:
+        return "", ""
+    cle = f"geo:{ip}"
+    en_cache = cache.get(cle)
+    if en_cache is not None:
+        return en_cache
+
+    url = GEO_ENDPOINT + urlparse.quote(str(ip), safe="")
+    donnees = {}
+    try:
+        from curl_cffi import requests as cffi_requests
+
+        reponse = cffi_requests.get(
+            url,
+            headers={"User-Agent": GEO_UA, "Accept": "application/json"},
+            impersonate="chrome",
+            timeout=GEO_TIMEOUT,
+        )
+        if reponse.status_code < 400:
+            donnees = json.loads(reponse.text or "{}")
+    except ImportError:
+        # Repli stdlib si curl_cffi n'est pas installe (dev minimal).
+        requete = urlrequest.Request(url, headers={"User-Agent": GEO_UA})
+        try:
+            with urlrequest.urlopen(requete, timeout=GEO_TIMEOUT) as reponse:
+                donnees = json.loads(reponse.read().decode("utf-8", "replace") or "{}")
+        except (urlerror.URLError, OSError, ValueError):
+            donnees = {}
+    except Exception:
+        donnees = {}
+
+    resultat = ("", "")
+    # ipwho.is renvoie {"success": false, "message": "..."} en cas d'IP
+    # inconnue : on ne lit les champs que si la reponse est valide.
+    if isinstance(donnees, dict) and donnees.get("success", True):
+        resultat = (
+            str(donnees.get("city") or "").strip()[:120],
+            str(donnees.get("country") or "").strip()[:120],
+        )
+    cache.set(cle, resultat, timeout=GEO_CACHE_SECONDS)
+    return resultat
+
+
+# Identifiant anonyme du visiteur : lettres, chiffres, tiret et
+# souligne uniquement, pour qu'aucun texte arbitraire n'arrive en base.
+VISITEUR_PATTERN = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def _visitor_id(fields) -> str:
+    """Cle de retour du navigateur, assainie et tronquee a 64 caracteres."""
+    return VISITEUR_PATTERN.sub("", str(fields.get("visitor_id") or ""))[:64]
+
+
+def _retrogeolocaliser(visites):
+    """Complete la ville des visites enregistrees avant la fonctionnalite.
+
+    L'IP stockee est anonymisee ( derniers octets ecrases ) : le pays
+    reste fiable, la ville est approximative. Un lot limite par appel,
+    ecrit en base une seule fois — le prochain appel ne le refait pas.
+    """
+    manquantes = [
+        v for v in visites if not v.city and v.ip and not v.is_bot
+    ][:GEO_RETRO_LOT]
+    if not manquantes:
+        return
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=GEO_WORKERS) as pool:
+        reponses = pool.map(lambda v: geolocaliser(v.ip), manquantes)
+        for visite, (ville, pays) in zip(manquantes, reponses):
+            if ville or pays:
+                visite.city = ville
+                visite.country = pays
+                Visit.objects.filter(pk=visite.pk).update(
+                    city=ville, country=pays
+                )
+
+
 @require_http_methods(["POST"])
 def visit_create(request):
     """Enregistre une visite — une seule fois par session."""
@@ -397,13 +504,32 @@ def visit_create(request):
 
     user_agent = request.META.get("HTTP_USER_AGENT", "")[:1000]
     is_bot = bool(BOT_PATTERN.search(user_agent))
+    lecture = ua.lecture_complete(user_agent)
+    # Le navigateur peut preciser le modele exact quand le user-agent
+    # public a ete reduit par Chrome (« Android 10; K »).
+    modele = ua.depuis_modele(str(fields.get("model") or ""))
+    ip = client_ip(request)
+
+    # Un appel externe ne doit jamais empecher d'enregistrer la visite :
+    # pas de geolocalisation pour les robots, et un echec rend ("", "").
+    ville, pays = ("", "")
+    if not is_bot:
+        ville, pays = geolocaliser(ip)
 
     Visit.objects.create(
         path=str(fields.get("path") or "/")[:500],
         referrer=str(fields.get("referrer") or "")[:500],
-        ip=anonymize_ip(client_ip(request)),
+        ip=anonymize_ip(ip),
         user_agent=user_agent,
-        country=str(fields.get("country") or "")[:120],
+        country=str(fields.get("country") or "").strip()[:120] or pays,
+        city=str(fields.get("city") or "").strip()[:120] or ville,
+        visitor_id=_visitor_id(fields),
+        device=modele or lecture["appareil"],
+        browser=lecture["navigateur"],
+        system=lecture["systeme"],
+        screen=str(fields.get("screen") or "")[:24],
+        language=str(fields.get("language") or "")[:24],
+        timezone=str(fields.get("timezone") or "")[:64],
         is_bot=is_bot,
     )
     request.session["visit_tracked"] = True
@@ -562,28 +688,57 @@ def admin_overview(request):
     )
 
 
+def _ligne_visite(visite, totaux):
+    """Une ligne du tableau des visiteurs, prete a etre serialisee."""
+    # Les visites d'avant cette fonctionnalite n'ont ni ville ni appareil
+    # en base : la ville vient de _retrogeolocaliser(), et le user-agent
+    # est relu ici pour en extraire appareil / systeme / navigateur.
+    lecture = ua.lecture_complete(visite.user_agent or "")
+    return {
+        "id": visite.id,
+        "path": visite.path,
+        "referrer": visite.referrer,
+        "ip": visite.ip,
+        "country": visite.country,
+        "is_bot": visite.is_bot,
+        "user_agent": (visite.user_agent or "")[:180],
+        "created_at": visite.created_at.isoformat(),
+        # --- identite du visiteur ---
+        "visitor_id": visite.visitor_id,
+        "visits_total": totaux.get(visite.visitor_id, 0),
+        "device": visite.device or lecture["appareil"],
+        "browser": visite.browser or lecture["navigateur"],
+        "system": visite.system or lecture["systeme"],
+        "city": visite.city,
+        "screen": visite.screen,
+        "language": visite.language,
+        "timezone": visite.timezone,
+    }
+
+
 @admin_required
 @require_http_methods(["GET"])
 def admin_visits(request):
     limit = min(as_int(request.GET.get("limit"), 100), 500)
-    visits = Visit.objects.all()[:limit]
+    visits = list(Visit.objects.all()[:limit])
+
+    # Total des visites par visiteur, en une seule requête groupée :
+    # c'est ce qui permet d'afficher « Retour ×4 » plutot que « Retour ».
+    totaux = {
+        ligne["visitor_id"]: ligne["n"]
+        for ligne in (
+            Visit.objects.exclude(visitor_id="")
+            .values("visitor_id")
+            .annotate(n=Count("id"))
+        )
+    }
+
+    _retrogeolocaliser(visits)
 
     return JsonResponse(
         {
             "count": Visit.objects.count(),
-            "results": [
-                {
-                    "id": v.id,
-                    "path": v.path,
-                    "referrer": v.referrer,
-                    "ip": v.ip,
-                    "country": v.country,
-                    "is_bot": v.is_bot,
-                    "user_agent": (v.user_agent or "")[:180],
-                    "created_at": v.created_at.isoformat(),
-                }
-                for v in visits
-            ],
+            "results": [_ligne_visite(v, totaux) for v in visits],
         }
     )
 

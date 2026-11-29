@@ -186,6 +186,7 @@ Tous les scripts sont dans `tests/` et se lancent depuis la racine du projet :
 | --- | --- | --- |
 | `test_api.py` | serveur local :8000 | auth et CSRF, 401/403, CRUD projets, validation des URL et titres, i18n FR/EN, dédup des visites, 404 du CV absent |
 | `test_uploads.py` | serveur local :8000 | photo, CV, visuels de projet : extensions refusées, fichiers corrompus, suppression sans orphelin |
+| `test_visites.py` | **aucune** (base jetable) | lecture du user-agent (appareil, système, navigateur), identifiant de retour, ville/pays, écran et fuseau, affichage des visites antérieures |
 | `test_contact.py` | **aucune** (base jetable) | 35 scénarios du formulaire : envoi et contenu de l'email, rejets de validation, champ piége, CSRF absent, JSON sans `Content-Type`, lu/non-lu, suppression |
 | `test_contact_live.py` | serveur local :8000 | le même parcours mais **via HTTP réel**, comme le ferait le navigateur |
 | `test_csrf.py` | Docker :8080 | contrôle d'origine à travers Nginx (Origine fausse → 403) |
@@ -200,6 +201,7 @@ DJANGO_DB_PATH=/tmp/t.sqlite3 python api/manage.py runserver 8000 &
 # 2. contre le serveur local
 python tests/test_api.py
 python tests/test_uploads.py
+python tests/test_visites.py         # indépendant du serveur
 python tests/test_contact_live.py
 python tests/test_contact.py          # indépendant du serveur
 
@@ -208,7 +210,7 @@ python tests/test_csrf.py
 python tests/test_nginx.py
 # cibles modifiables : API_BASE=... / SITE_BASE=...
 
-# variante : les 6 suites d'un coup, dans le bon ordre (base vierge
+# variante : les 7 suites d'un coup, dans le bon ordre (base vierge
 # locale puis Docker), avec bilan final
 python tests/run_all.py
 ```
@@ -252,8 +254,9 @@ python tests/run_all.py
 ├── tests/                  # suites de vérification (voir « Tests »)
 │   ├── _creds.py           # identifiants lus dans .env — jamais versionnés
 │   ├── test_api.py         ├── test_uploads.py
-│   ├── test_contact.py     ├── test_contact_live.py
-│   └── test_csrf.py        └── test_nginx.py
+│   ├── test_visites.py     ├── test_contact.py
+│   ├── test_contact_live.py├── test_csrf.py
+│   └── test_nginx.py
 └── tools/
     └── devserver.py        # statique + proxy /api, /media (port 8090)
 ```

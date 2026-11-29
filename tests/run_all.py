@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Lance les 6 suites comme le README : base vierge locale + Docker.
+"""Lance les 7 suites comme le README : base vierge locale + Docker.
 
 Usage (depuis n'importe ou) :
     python tests/run_all.py
@@ -74,7 +74,7 @@ time.sleep(7)
 
 results = []
 try:
-    for name in ("test_api.py", "test_uploads.py",
+    for name in ("test_api.py", "test_uploads.py", "test_visites.py",
                  "test_contact_live.py", "test_contact.py"):
         try:
             p = subprocess.run([sys.executable, "-u", f"tests/{name}"],

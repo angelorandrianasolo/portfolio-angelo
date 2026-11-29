@@ -13,7 +13,14 @@ from django.utils.text import slugify
 
 
 class Visit(models.Model):
-    """Un passage sur le site (une seule fois par session)."""
+    """Un passage sur le site (une seule fois par session).
+
+    Au-dela du chemin et du user-agent brut, la visite porte une identite
+    lisible pour le back-office : l'appareil, le systeme, le navigateur,
+    la ville, la taille d'ecran et un identifiant anonyme du visiteur
+    (sert a reconnaitre un retour sans jamais stocker de donnee
+    personnelle).
+    """
 
     path = models.CharField(max_length=500, blank=True, default="/")
     referrer = models.CharField(max_length=500, blank=True, default="")
@@ -22,6 +29,23 @@ class Visit(models.Model):
     country = models.CharField(max_length=120, blank=True, default="")
     is_bot = models.BooleanField(default=False)
     created_at = models.DateTimeField("date", auto_now_add=True, db_index=True)
+
+    # --- identite du visiteur (aucune donnee personnelle) ---
+    # Cle anonyme generee par le navigateur (localStorage) : elle ne
+    # permet pas de remonter a une personne, seulement de reconnaitre
+    # un retour sur ce meme navigateur.
+    visitor_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    # Extraits du user-agent a l'ecriture, lisibles dans le tableau.
+    device = models.CharField(max_length=120, blank=True, default="")
+    browser = models.CharField(max_length=80, blank=True, default="")
+    system = models.CharField(max_length=120, blank=True, default="")
+    # Geolocalisation par IP (ville et pays) : aucun capteur, aucune
+    # precision au-dela de la ville.
+    city = models.CharField(max_length=120, blank=True, default="")
+    # Contexte d'affichage, envoye par le navigateur.
+    screen = models.CharField(max_length=24, blank=True, default="")
+    language = models.CharField(max_length=24, blank=True, default="")
+    timezone = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         ordering = ["-created_at"]
