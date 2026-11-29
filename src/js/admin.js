@@ -965,6 +965,113 @@ function codeVisiteur(cle) {
     return (h >>> 0).toString(16).padStart(8, "0").slice(0, 6);
 }
 
+// Meme lecture que `core/ua.py`, en JavaScript : elle ne sert que si le
+// serveur n'a pas encore decode le user-agent (visites d'avant la
+// fonctionnalite, ou API non redployee). Des que le serveur renvoie
+// appareil / systeme / navigateur, il est pris tel quel.
+const ROBOTS_JS = {
+    googlebot: "Googlebot", bingbot: "Bingbot", yandexbot: "YandexBot",
+    duckduckbot: "DuckDuckBot", baiduspider: "Baiduspider",
+    applebot: "Applebot", petalbot: "PetalBot", slurp: "Yahoo Slurp",
+    facebookexternalhit: "Facebook", twitterbot: "X / Twitter",
+    ahrefsbot: "AhrefsBot", semrushbot: "SemrushBot", mj12bot: "MJ12bot",
+    gptbot: "GPTBot", ccbot: "CCBot", bytespider: "ByteSpider"
+};
+
+const NT_JS = {
+    "10.0": "Windows 10/11", "6.3": "Windows 8.1", "6.2": "Windows 8",
+    "6.1": "Windows 7", "6.0": "Windows Vista", "5.1": "Windows XP"
+};
+
+const JETONS_JS = ["k", "u", "g", "v", "build", "generic", "unknown",
+                   "mobile", "tablet", "wv"];
+
+// Meme table que `core/ua.marque_modele` : « SM-S918B » ne parle a
+// personne, « Samsung SM-S918B » si.
+const MARQUES_JS = [
+    [/^(SM-|GT-|SCH-|SGH-|SCG\d|SHV|SGP|Galaxy)/i, "Samsung"],
+    [/^Pixel/i, "Google"],
+    [/^(Redmi|POCO|Mi \d|M\d{4}|Xiaomi)/i, "Xiaomi"],
+    [/^(ONEPLUS|CPH\d|AC20\d)/i, "OnePlus"],
+    [/^(LM-|LG-|LGM-)/i, "LG"],
+    [/^(RMX|realme)/i, "realme"],
+    [/^(vivo|V\d{4}|PD\d{4})/i, "vivo"],
+    [/^Nokia/i, "Nokia"],
+    [/^(HUAWEI|ANE-|ELS-|VOG-|JNY-)/i, "Huawei"],
+    [/^(MOTO|XT\d{4})/i, "Motorola"]
+];
+
+function marquerModele(code) {
+    for (const [motif, marque] of MARQUES_JS) {
+        if (motif.test(code)) {
+            return code.toLowerCase().startsWith(marque.toLowerCase())
+                ? code
+                : `${marque} ${code}`;
+        }
+    }
+    return code;
+}
+
+function lireUserAgent(brut) {
+    const s = String(brut || "");
+    const bas = s.toLowerCase();
+    const extraire = motif => {
+        const m = s.match(motif);
+        return m ? m[1].split(".")[0] : "";
+    };
+    const avec = (motif, nom) => {
+        const v = extraire(motif);
+        return v ? `${nom} ${v}` : nom;
+    };
+
+    const robot = Object.keys(ROBOTS_JS).find(jeton => bas.includes(jeton));
+    if (robot) {
+        return { appareil: "Robot", systeme: "", navigateur: ROBOTS_JS[robot] };
+    }
+
+    const nt = s.match(/Windows NT (\d+\.\d+)/);
+    const android = s.match(/Android\s+([\d.]+)/);
+    const ios = s.match(/(?:iPhone OS|CPU OS)\s+(\d+)[._](\d+)/);
+
+    let systeme = "";
+    if (/Windows Phone/.test(s)) systeme = "Windows Phone";
+    else if (android) systeme = "Android " + android[1].replace(/\.$/, "");
+    else if (ios) systeme = `${/iPad/.test(s) ? "iPadOS" : "iOS"} ${ios[1]}.${ios[2]}`;
+    else if (/Mac OS X|Macintosh/.test(s)) systeme = "macOS";
+    else if (/CrOS/.test(s)) systeme = "ChromeOS";
+    else if (nt) systeme = NT_JS[nt[1]] || "Windows";
+    else if (/X11|Linux/.test(s)) systeme = "Linux";
+
+    let appareil = "";
+    const modele = s.match(/Android[^;)]*;\s*([^;)]+?)(?:\s*Build\/[^;)]*)?[;)]/);
+    if (/iPhone/.test(s)) appareil = "iPhone";
+    else if (/iPad/.test(s)) appareil = "iPad";
+    else if (/Windows Phone/.test(s)) appareil = "Windows Phone";
+    else if (/Android/.test(s)) {
+        const code = modele ? modele[1].trim() : "";
+        const utilisable = code && code.length <= 60
+            && !JETONS_JS.includes(code.toLowerCase());
+        appareil = utilisable
+            ? marquerModele(code)
+            : (/Tablet/.test(s) || !/Mobile/.test(s)
+                ? "Tablette Android" : "Telephone Android");
+    } else if (/CrOS/.test(s)) appareil = "Chromebook";
+    else if (/Macintosh|Mac OS X/.test(s)) appareil = "Mac";
+    else if (/Windows NT/.test(s)) appareil = "PC Windows";
+    else if (/X11|Linux/.test(s)) appareil = "PC Linux";
+
+    let navigateur = "";
+    if (/Edg(?:A|iOS)?\//.test(s)) navigateur = avec(/Edg(?:A|iOS)?\/([\d.]+)/, "Edge");
+    else if (/OPR\/|Opera/.test(s)) navigateur = avec(/OPR\/([\d.]+)/, "Opera");
+    else if (/SamsungBrowser/.test(s)) navigateur = avec(/SamsungBrowser\/([\d.]+)/, "Samsung Internet");
+    else if (/Firefox\/|FxiOS\//.test(s)) navigateur = avec(/(?:Firefox|FxiOS)\/([\d.]+)/, "Firefox");
+    else if (/CriOS\//.test(s)) navigateur = avec(/CriOS\/([\d.]+)/, "Chrome");
+    else if (/Chrome\//.test(s)) navigateur = avec(/Chrome\/([\d.]+)/, "Chrome");
+    else if (/Safari\//.test(s) && /Version\//.test(s)) navigateur = avec(/Version\/([\d.]+)/, "Safari");
+
+    return { appareil, systeme, navigateur };
+}
+
 function sourceVisite(referrer) {
     if (!referrer) {
         return `<span class="pill pill--muted">${t("visits.direct")}</span>`;
@@ -986,6 +1093,15 @@ function ligneVisite(visit, frequences) {
     const total = visit.visits_total > 0
         ? visit.visits_total
         : (frequences[cle] || 1);
+
+    // Le serveur decode le user-agent ; sinon on le fait ici (voir
+    // lireUserAgent) — le cas de figure d'une API pas encore redployee.
+    const lecture = (!visit.device && !visit.browser && !visit.system)
+        ? lireUserAgent(visit.user_agent)
+        : null;
+    const appareil = visit.device || (lecture && lecture.appareil) || "";
+    const systeme = visit.system || (lecture && lecture.systeme) || "";
+    const navigateur = visit.browser || (lecture && lecture.navigateur) || "";
 
     // Un robot n'est ni « nouveau » ni « retournant » : on le dit.
     const statut = visit.is_bot
@@ -1012,14 +1128,14 @@ function ligneVisite(visit, frequences) {
                     </div>
                 </td>
                 <td><code title="${escapeHtml(visit.path)}">${escapeHtml(pageLabel(visit.path))}</code></td>
-                <td title="${escapeHtml([visit.device, visit.system].filter(Boolean).join(" · "))}">
-                    <div class="cell-strong">${escapeHtml(visit.device || t("visits.unknown"))}</div>
-                    ${visit.system
-                        ? `<div class="cell-sub">${escapeHtml(visit.system)}</div>`
+                <td title="${escapeHtml([appareil, systeme].filter(Boolean).join(" · "))}">
+                    <div class="cell-strong">${escapeHtml(appareil || t("visits.unknown"))}</div>
+                    ${systeme
+                        ? `<div class="cell-sub">${escapeHtml(systeme)}</div>`
                         : ""}
                 </td>
                 <td title="${escapeHtml(visit.user_agent || "")}">
-                    <div class="cell-strong">${escapeHtml(visit.browser || t("visits.unknown"))}</div>
+                    <div class="cell-strong">${escapeHtml(navigateur || t("visits.unknown"))}</div>
                     ${contexte
                         ? `<div class="cell-sub" title="${escapeHtml(t("visits.context"))}">${escapeHtml(contexte)}</div>`
                         : ""}
