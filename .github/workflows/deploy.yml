@@ -1,0 +1,46 @@
+name: Déploiement
+
+# À chaque push sur `main` : l'API part sur Render, le front sur Vercel.
+# Les deux secrets sont facultatifs — sans eux, l'étape saute avec un
+# avertissement au lieu d'échouer.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  api:
+    name: API (Render)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vériger le code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Déployer l'API
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: python tools/deploy_render.py
+
+  front:
+    name: Front (Vercel)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vériger le code
+        uses: actions/checkout@v4
+
+      - name: Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Déployer le front
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python tools/deploy_vercel.py
