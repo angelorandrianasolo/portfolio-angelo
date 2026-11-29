@@ -90,6 +90,18 @@ check("modele nu marque", ua.depuis_modele("SM-G991B") == "Samsung SM-G991B",
       ua.depuis_modele("SM-G991B"))
 check("jeton Chrome ignore", ua.depuis_modele("K") == "", ua.depuis_modele("K"))
 
+# Un code constructeur Huawei seul (« LLD-AL20 ») ne designe rien : la
+# marque est ajoutee a l'affichage, donc aussi aux visites deja en base.
+for code, marque in [
+    ("LLD-AL20", "Huawei LLD-AL20"),
+    ("BKK-LX2", "Huawei BKK-LX2"),
+    ("Samsung SM-G991B", "Samsung SM-G991B"),  # deja marquee : inchangee
+    ("PC Windows", "PC Windows"),               # nom libre : inchange
+    ("Google Pixel 9", "Google Pixel 9"),
+]:
+    check(f"marque {code}", ua.marque_modele(code) == marque,
+          ua.marque_modele(code))
+
 # Un script n'est pas un visiteur : il doit se lire « Script / Python »
 # plutot que « Inconnu », et sortir des totaux du tableau de bord.
 from core.views import BOT_PATTERN
@@ -179,6 +191,17 @@ check("ancienne visite : appareil relu",
       ancienne["device"] == "iPhone" and ancienne["browser"] == "Safari 18",
       ancienne)
 check("ancienne visite : total a zero", ancienne["visits_total"] == 0, ancienne)
+
+# ---------------------------------------------------------------------------
+# 5. Marque ajoutee a l'affichage d'un code constructeur deja en base
+# ---------------------------------------------------------------------------
+Visit.objects.filter(pk=visite.pk).update(device="LLD-AL20")
+with mock.patch("core.views.geolocaliser", return_value=("", "")):
+    reponse = client.get("/api/admin/visits/?limit=10")
+marquee = {l["id"]: l for l in reponse.json()["results"]}[visite.id]
+check("code Huawei marque a l'affichage",
+      marquee["device"] == "Huawei LLD-AL20", marquee["device"])
+Visit.objects.filter(pk=visite.pk).update(device="iPhone")
 
 print()
 if FAILED:

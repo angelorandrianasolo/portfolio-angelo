@@ -222,7 +222,10 @@ def marque_modele(modele: str) -> str:
         (r"^(RMX|realme)", "realme"),
         (r"^(vivo|V\d{4}|PD\d{4})", "vivo"),
         (r"^Nokia", "Nokia"),
-        (r"^HUAWEI|ANE-|ELS-|VOG-|JNY-", "Huawei"),
+        # Codes constructeurs Huawei/Honor : sans la marque, « LLD-AL20 »
+        # ne designe rien pour qui lit le tableau.
+        (r"^(HUAWEI|ANE-|ELS-|VOG-|JNY-|LLD-|BKK-|CLT-|BLA-|STK-|"
+         r"POT-|MRD-|DUA-)", "Huawei"),
         (r"^MOTO|XT\d{4}", "Motorola"),
     ]
     for motif, marque in marques:

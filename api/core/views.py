@@ -703,6 +703,10 @@ def _ligne_visite(visite, totaux):
     # en base : la ville vient de _retrogeolocaliser(), et le user-agent
     # est relu ici pour en extraire appareil / systeme / navigateur.
     lecture = ua.lecture_complete(visite.user_agent or "")
+    # La marque est relue a chaque affichage : une visite enregistree avant
+    # l'ajout d'un constructeur (« LLD-AL20 ») gagne ainsi sa marque sans
+    # migration, et le resultat reste le meme si la table s'elargit.
+    device = ua.marque_modele(visite.device or lecture["appareil"])
     return {
         "id": visite.id,
         "path": visite.path,
@@ -715,7 +719,7 @@ def _ligne_visite(visite, totaux):
         # --- identite du visiteur ---
         "visitor_id": visite.visitor_id,
         "visits_total": totaux.get(visite.visitor_id, 0),
-        "device": visite.device or lecture["appareil"],
+        "device": device,
         "browser": visite.browser or lecture["navigateur"],
         "system": visite.system or lecture["systeme"],
         "city": visite.city,

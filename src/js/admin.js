@@ -112,7 +112,8 @@ const ADMIN_I18N = {
         "visits.returning": "Retour",
         "visits.bot": "Robot",
         "visits.unknown": "Inconnu",
-        "visits.context": "Écran · langue · fuseau horaire",
+        "visits.device": "Système · écran",
+        "visits.context": "Langue · fuseau horaire",
 
         "cv.kicker": "Document",
         "cv.title": "Curriculum vitæ",
@@ -341,7 +342,8 @@ const ADMIN_I18N = {
         "visits.returning": "Returning",
         "visits.bot": "Bot",
         "visits.unknown": "Unknown",
-        "visits.context": "Screen · language · timezone",
+        "visits.device": "OS · screen",
+        "visits.context": "Language · timezone",
 
         "cv.kicker": "Document",
         "cv.title": "Curriculum vitæ",
@@ -1117,7 +1119,13 @@ function ligneVisite(visit, frequences) {
             ? `<span class="pill pill--brand">${t("visits.returning")} ×${total}</span>`
             : `<span class="pill pill--ok">${t("visits.new")}</span>`;
 
-    const contexte = [visit.screen, visit.language, visit.timezone]
+    // L'écran est une donnée d'appareil : il va sous « Appareil », seule
+    // précision possible là où le navigateur ne livre pas de modèle
+    // (PC, iPhone). La langue et le fuseau restent avec le navigateur.
+    const detailsAppareil = [systeme, visit.screen]
+        .filter(Boolean)
+        .join(" · ");
+    const contexte = [visit.language, visit.timezone]
         .filter(Boolean)
         .join(" · ");
 
@@ -1135,10 +1143,10 @@ function ligneVisite(visit, frequences) {
                     </div>
                 </td>
                 <td><code title="${escapeHtml(visit.path)}">${escapeHtml(pageLabel(visit.path))}</code></td>
-                <td title="${escapeHtml([appareil, systeme].filter(Boolean).join(" · "))}">
+                <td title="${escapeHtml([appareil, detailsAppareil].filter(Boolean).join(" · "))}">
                     <div class="cell-strong">${escapeHtml(appareil || t("visits.unknown"))}</div>
-                    ${systeme
-                        ? `<div class="cell-sub">${escapeHtml(systeme)}</div>`
+                    ${detailsAppareil
+                        ? `<div class="cell-sub" title="${escapeHtml(t("visits.device"))}">${escapeHtml(detailsAppareil)}</div>`
                         : ""}
                 </td>
                 <td title="${escapeHtml(visit.user_agent || "")}">
