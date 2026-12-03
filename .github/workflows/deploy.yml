@@ -53,4 +53,11 @@ jobs:
             echo "::warning::Secret VERCEL_TOKEN absent ou mal nommé — déploiement Vercel ignoré."
             exit 0
           fi
-          python tools/deploy_vercel.py
+          # Le déploiement Git natif de Vercel (statut « Vercel » sur le
+          # commit) met le front en ligne à chaque push : si notre appel API
+          # échoue (token expiré, portée SAML), on prévient sans faire
+          # échouer le travail — le site reste déployé.
+          if ! python tools/deploy_vercel.py; then
+            echo "::warning::API Vercel refusée (token expiré ?) — le déploiement Git natif de Vercel prend le relais. Si le site ne se met pas à jour, régénère le secret VERCEL_TOKEN."
+            exit 0
+          fi
