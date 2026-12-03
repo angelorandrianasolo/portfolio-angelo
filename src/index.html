@@ -17,6 +17,13 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
+    <!-- Polices du titre et du texte : demarrees des la premiere requete,
+         sans attendre le chargement de fonts.css (un aller-retour de
+         gagne sur le premier rendu). crossorigin est exigé par les
+         polices, meme en same-origin. -->
+    <link rel="preload" href="fonts/syne-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+
     <link rel="stylesheet" href="css/fonts.css?v=20261121a">
 
     <link rel="stylesheet" href="css/style.css?v=20261121c">

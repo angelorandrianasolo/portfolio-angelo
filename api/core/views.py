@@ -210,18 +210,51 @@ def admin_required(view_func):
 
     def wrapper(request, *args, **kwargs):
         if not request.user.is_authenticated:
-            return JsonResponse(
-                {"detail": "Session expiree, reconnectez-vous."}, status=401
-            )
+            return _refus_admin("Session expiree, reconnectez-vous.")
         if _idle_expired(request):
-            return JsonResponse(
-                {
-                    "detail": "Session fermee apres inactivite, "
-                    "reconnectez-vous."
-                },
-                status=401,
+            return _refus_admin(
+                "Session fermee apres inactivite, reconnectez-vous."
             )
-        return view_func(request, *args, **kwargs)
+        response = view_func(request, *args, **kwargs)
+        # Jamais de mise en cache sur le back-office : ni le navigateur ni
+        # le CDN de Vercel ne doivent reutiliser une reponse de session.
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    wrapper.__name__ = view_func.__name__
+    return wrapper
+
+
+def _refus_admin(detail):
+    reponse = JsonResponse({"detail": detail}, status=401)
+    reponse["Cache-Control"] = "private, no-store"
+    return reponse
+
+
+# ---------------------------------------------------------------------------
+# Mise en cache des reponses publiques
+# ---------------------------------------------------------------------------
+# Le front interroge /api/public/, /api/projects/ et /api/github/repos/
+# a chaque chargement. Sans en-tete, Vercel repond « MISS » et tout part
+# vers Render : environ 1 s a chaud, jusqu'a une minute au reprise du
+# service gratuit qui s'endort apres 15 minutes d'inactivite.
+#
+#   max-age                : le navigateur reutilise la reponse 5 minutes ;
+#   s-maxage               : le CDN de Vercel la garde lui aussi 5 minutes ;
+#   stale-while-revalidate : au-dela, il sert l'ancienne reponse
+#                            instantanement et la met a jour en tache de
+#                            fond — le visiteur n'attend jamais Render.
+CACHE_PUBLIC = (
+    "public, max-age=300, s-maxage=300, stale-while-revalidate=604800"
+)
+
+
+def cache_public(view_func):
+    """Rend une reponse publique cachable par le navigateur et le CDN."""
+    def wrapper(request, *args, **kwargs):
+        response = view_func(request, *args, **kwargs)
+        response["Cache-Control"] = CACHE_PUBLIC
+        return response
 
     wrapper.__name__ = view_func.__name__
     return wrapper
@@ -358,6 +391,7 @@ def me_view(request):
 # ---------------------------------------------------------------------------
 
 
+@cache_public
 @require_http_methods(["GET"])
 def public_bootstrap(request):
     """Configuration publique : photo, CV, compteurs."""
@@ -379,6 +413,7 @@ def public_bootstrap(request):
     )
 
 
+@cache_public
 @require_http_methods(["GET"])
 def project_list(request):
     lang = "en" if request.GET.get("lang") == "en" else "fr"
@@ -580,6 +615,7 @@ def cv_download(request):
     return JsonResponse({"tracked": True}, status=201)
 
 
+@cache_public
 @require_http_methods(["GET"])
 def github_repos(request):
     """Proxy des depots publics GitHub, mis en cache."""

@@ -269,6 +269,24 @@ check("suppression refusee hors admin",
       reponse.status_code == 401, reponse.status_code)
 check("visite intacte hors admin", Visit.objects.filter(pk=cible.pk).exists())
 
+# ---------------------------------------------------------------------------
+# 7. Mise en cache : publique pour le CDN, interdite pour le back-office
+# ---------------------------------------------------------------------------
+reponse = client.get("/api/projects/")
+cache_public = reponse.headers.get("Cache-Control", "")
+check("projets : reponse publique cachable",
+      cache_public.startswith("public,"), cache_public)
+check("projets : conservee par le CDN de Vercel",
+      "s-maxage=300" in cache_public, cache_public)
+check("projets : servie sans attendre Render apres expiration",
+      "stale-while-revalidate" in cache_public, cache_public)
+
+with mock.patch("core.views.geolocaliser", return_value=("", "")):
+    reponse = client.get("/api/admin/visits/")
+cache_admin = reponse.headers.get("Cache-Control", "")
+check("admin : mise en cache interdite", "no-store" in cache_admin,
+      cache_admin)
+
 print()
 if FAILED:
     print(f"RESULTAT: {len(FAILED)} TEST(S) ECHOUENT")
