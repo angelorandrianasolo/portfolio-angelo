@@ -250,7 +250,9 @@ python tests/run_all.py
 │   ├── admin.html          # back-office
 │   ├── robots.txt
 │   ├── css/{style.css,admin.css}
-│   └── js/{script.js,admin.js}
+│   ├── js/{script.js,admin.js}
+│   ├── data/contenu.js     # instantané statique (tools/snapshot.py)
+│   └── assets/             # portrait + couvertures optimisés (WebP)
 ├── tests/                  # suites de vérification (voir « Tests »)
 │   ├── _creds.py           # identifiants lus dans .env — jamais versionnés
 │   ├── test_api.py         ├── test_uploads.py
@@ -258,14 +260,18 @@ python tests/run_all.py
 │   ├── test_contact_live.py├── test_csrf.py
 │   └── test_nginx.py
 └── tools/
-    └── devserver.py        # statique + proxy /api, /media (port 8090)
+    ├── devserver.py        # statique + proxy /api, /media (port 8090)
+    └── snapshot.py         # instantané statique du site (voir « Personnalisation »)
 ```
 
 ## Personnalisation
 
 - **Couleurs** : variables `--brand-*` dans `:root` et `html.dark-theme` (`src/css/style.css`)
 - **Traductions** : objet `translations` dans `src/js/script.js`
-- **Contenus** : uniquement via le back-office (projets, photo, CV)
+- **Contenus** : uniquement via le back-office (projets, photo, CV) — puis
+  `python tools/snapshot.py` met à jour l'instantané affiché sans aucune
+  attente au premier affichage (les visiteurs voient la mise à jour dans
+  tous les cas, via le rafraîchissement silencieux en arrière-plan)
 - **Identifiants** : variables `ADMIN_USERNAME` / `ADMIN_PASSWORD` — jamais versionnées
 - **Dépôt GitHub** : variable `GITHUB_USERNAME`
 - **Formulaire de contact** : `CONTACT_RECIPIENT`, `CONTACT_MAX_PER_HOUR`

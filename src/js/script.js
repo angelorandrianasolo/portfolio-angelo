@@ -382,6 +382,29 @@ let currentCvUrl = null;
 
 
 // ========================================
+// 2bis. INSTANTANE STATIQUE (tools/snapshot.py)
+// ========================================
+
+// `data/contenu.js` est charge juste avant ce fichier : projets, depots
+// et profil sont deja la, sans aucun appel reseau. Le visiteur voit tout
+// au premier affichage ; les appels API plus bas ne servent qu'a
+// rafraichir silencieusement si le back-office a change.
+const instantane = (typeof window.__CONTENU__ === "object"
+    && window.__CONTENU__) || null;
+
+function instantaneProjets() {
+    if (!instantane || !instantane.projets) return null;
+    const liste = instantane.projets[currentLanguage];
+    return Array.isArray(liste) ? liste : null;
+}
+
+function instantaneDepots() {
+    return (instantane && Array.isArray(instantane.depots))
+        ? instantane.depots : null;
+}
+
+
+// ========================================
 // 3. OUTILS : SECURITE ET API
 // ========================================
 
@@ -952,38 +975,81 @@ document.addEventListener("keydown", event => {
     if (event.key === "ArrowRight") stepGallery(1);
 });
 
+/** Affiche la liste des projets (etat vide compris). */
+function afficherProjets(projects) {
+    if (projects.length === 0) {
+        projectsGrid.innerHTML = stateBlock(
+            "projects.emptyTitle", "projects.empty"
+        );
+    } else {
+        projectsGrid.innerHTML = projects.map(projectCard).join("");
+        observeReveals(projectsGrid);
+    }
+
+    if (statProjects) {
+        statProjects.textContent = String(projects.length);
+    }
+
+    projectsLoaded = true;
+    projectsGrid.setAttribute("aria-busy", "false");
+}
+
+/**
+ * Reprend les couvertures locales de l'instantane. L'API ne renvoie que
+ * l'adresse /media/ d'origine : sans cette reprise, chaque rafraichissement
+ * rechargerait une image deja affichee. Un changement de couverture fait
+ * partie du contenu fige — il arrive au prochain regenerement.
+ */
+function avecCouverturesLocales(projects, locale) {
+    const images = new Map(
+        locale.map(projet => [projet.slug || projet.id, projet.image])
+    );
+    return projects.map(projet => {
+        const image = images.get(projet.slug || projet.id);
+        return (image && image.indexOf("/assets/") === 0)
+            ? Object.assign({}, projet, { image: image })
+            : projet;
+    });
+}
+
 async function loadProjects() {
     if (!projectsGrid) return;
 
-    projectsGrid.setAttribute("aria-busy", "true");
+    // 1. Instantane : la liste est deja dans la page, sans aucun appel.
+    const langue = currentLanguage;
+    const liste = instantaneProjets();
 
+    if (liste) {
+        afficherProjets(liste);
+    } else {
+        projectsGrid.setAttribute("aria-busy", "true");
+    }
+
+    // 2. Rafraichissement silencieux : un ajout du back-office
+    //    apparaît sans jamais bloquer l'affichage.
     try {
         const payload = await api(
-            "/api/projects/?lang=" + encodeURIComponent(currentLanguage)
+            "/api/projects/?lang=" + encodeURIComponent(langue)
         );
-        const projects = (payload && payload.results) || [];
+        const projects = avecCouverturesLocales(
+            (payload && payload.results) || [], liste || []
+        );
 
-        if (projects.length === 0) {
-            projectsGrid.innerHTML = stateBlock(
-                "projects.emptyTitle", "projects.empty"
-            );
-        } else {
-            projectsGrid.innerHTML = projects.map(projectCard).join("");
-            observeReveals(projectsGrid);
+        // La langue a change en vol : la nouvelle occurrence de
+        // loadProjects() a deja tout affiche.
+        if (langue !== currentLanguage) return;
+
+        if (!liste || JSON.stringify(projects) !== JSON.stringify(liste)) {
+            afficherProjets(projects);
         }
-
-        if (statProjects) {
-            statProjects.textContent = String(projects.length);
-        }
-
-        projectsLoaded = true;
-
     } catch (error) {
+        // L'instantane suffit : pas de message d'erreur a afficher.
+        if (langue !== currentLanguage || liste) return;
+
         projectsGrid.innerHTML = stateBlock(
             "projects.unavailableTitle", "projects.unavailable"
         );
         if (statProjects) statProjects.textContent = "—";
-    } finally {
         projectsGrid.setAttribute("aria-busy", "false");
     }
 }
@@ -1141,39 +1207,59 @@ async function fetchGithubRepos() {
     return fetchGithubDirect();
 }
 
-async function loadGithub() {
-    if (!githubGrid) return;
-
-    githubGrid.setAttribute("aria-busy", "true");
-
-    try {
-        const repos = await fetchGithubRepos();
-
-        if (!repos) {
-            // Proxy et repli direct tous en echec : message explicite,
-            // reponse 200, donc aucune erreur console.
-            githubGrid.innerHTML = stateBlock(
-                "github.unavailableTitle", "github.unavailable"
-            );
-            if (statRepos) statRepos.textContent = "—";
-        } else if (repos.length === 0) {
-            githubGrid.innerHTML = stateBlock(
-                "github.emptyTitle", "github.empty"
-            );
-            if (statRepos) statRepos.textContent = String(repos.length);
-        } else {
-            githubGrid.innerHTML = repos.map(repoCard).join("");
-            observeReveals(githubGrid);
-            if (statRepos) statRepos.textContent = String(repos.length);
-        }
-
-    } catch (error) {
+/** Affiche la liste des depots (indisponibles ou vide compris). */
+function afficherDepots(repos) {
+    if (!repos) {
+        // Proxy et repli direct tous en echec : message explicite,
+        // reponse 200, donc aucune erreur console.
         githubGrid.innerHTML = stateBlock(
             "github.unavailableTitle", "github.unavailable"
         );
         if (statRepos) statRepos.textContent = "—";
-    } finally {
-        githubGrid.setAttribute("aria-busy", "false");
+    } else if (repos.length === 0) {
+        githubGrid.innerHTML = stateBlock(
+            "github.emptyTitle", "github.empty"
+        );
+        if (statRepos) statRepos.textContent = String(repos.length);
+    } else {
+        githubGrid.innerHTML = repos.map(repoCard).join("");
+        observeReveals(githubGrid);
+        if (statRepos) statRepos.textContent = String(repos.length);
+    }
+
+    githubGrid.setAttribute("aria-busy", "false");
+}
+
+async function loadGithub() {
+    if (!githubGrid) return;
+
+    // 1. Instantane : les depots sont deja dans la page.
+    const liste = instantaneDepots();
+
+    if (liste) {
+        afficherDepots(liste);
+    } else {
+        githubGrid.setAttribute("aria-busy", "true");
+    }
+
+    // 2. Rafraichissement silencieux : un nouveau depot ou une etoile
+    //    apparait sans bloquer — et sans eteindre l'instantane si le
+    //    serveur est en panne.
+    try {
+        const repos = await fetchGithubRepos();
+
+        if (liste) {
+            if (repos && JSON.stringify(repos) !== JSON.stringify(liste)) {
+                afficherDepots(repos);
+            }
+            return;
+        }
+
+        afficherDepots(repos);
+    } catch (error) {
+        if (liste) return;
+
+        afficherDepots(null);
     }
 }
 
@@ -1185,7 +1271,11 @@ async function loadGithub() {
 function applyProfile(profile) {
     if (!profile) return;
 
-    if (profile.photo && heroPhoto) {
+    // La photo deja affichee reste en place : l'instantane sert une
+    // copie locale optimisee, on ne re-telecharge jamais depuis Render
+    // pour la meme image. Un nouveau portrait arrive au prochain
+    // regenerement de l'instantane.
+    if (profile.photo && heroPhoto && !heroPhoto.getAttribute("src")) {
         heroPhoto.src = safeUrl(profile.photo) || "";
         heroPhoto.hidden = false;
         const avatar = document.querySelector(".hero-avatar");
@@ -1447,10 +1537,23 @@ function loadPreferences() {
 async function init() {
     loadPreferences();
 
-    // Contenu serveur — chaque appel est isole : une panne n'empeche
-    // pas le reste de la page de fonctionner.
+    // 1. Instantane : photo, CV et boutons visibles des le premier
+    //    affichage, sans aucun appel reseau.
+    if (instantane && instantane.profil) {
+        applyProfile(instantane.profil);
+    }
+
+    // 2. Rafraichissement silencieux — chaque appel est isole : une
+    //    panne n'empeche pas le reste de la page de fonctionner.
     api("/api/public/")
-        .then(applyProfile)
+        .then(profile => {
+            if (!profile) return;
+            const ref = instantane && instantane.profil;
+            if (ref && JSON.stringify(profile) === JSON.stringify(ref)) {
+                return;
+            }
+            applyProfile(profile);
+        })
         .catch(() => null);
 
     loadProjects();

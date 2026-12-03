@@ -7,6 +7,7 @@ ville et un identifiant de retour — jamais la chaine brute seule.
 Lancez-le depuis n'importe quel dossier :
     python tests/test_visites.py
 """
+import json
 import os
 import sys
 import tempfile
@@ -286,6 +287,63 @@ with mock.patch("core.views.geolocaliser", return_value=("", "")):
 cache_admin = reponse.headers.get("Cache-Control", "")
 check("admin : mise en cache interdite", "no-store" in cache_admin,
       cache_admin)
+
+# ---------------------------------------------------------------------------
+# 8. Instantane statique : le visiteur voit tout sans appel reseau
+# ---------------------------------------------------------------------------
+fichier_instantane = os.path.join(ROOT, "src", "data", "contenu.js")
+check("instantane : fichier present", os.path.exists(fichier_instantane),
+      fichier_instantane)
+
+donnees = None
+if os.path.exists(fichier_instantane):
+    with open(fichier_instantane, encoding="utf-8") as flux:
+        texte = flux.read()
+    morceau = texte.split("window.__CONTENU__ = ", 1)[-1].rstrip().rstrip(";")
+    try:
+        donnees = json.loads(morceau)
+        check("instantane : JSON valide", True)
+    except json.JSONDecodeError as exc:
+        check("instantane : JSON valide", False, str(exc))
+
+if donnees is not None:
+    projets_fr = (donnees.get("projets") or {}).get("fr") or []
+    projets_en = (donnees.get("projets") or {}).get("en") or []
+    check("instantane : projets fr presents", len(projets_fr) > 0,
+          str(len(projets_fr)))
+    check("instantane : projets en presents", len(projets_en) > 0,
+          str(len(projets_en)))
+    check("instantane : profil present", bool(donnees.get("profil")))
+    depots = donnees.get("depots")
+    check("instantane : depots (liste ou null)",
+          depots is None or isinstance(depots, list), type(depots).__name__)
+
+    # Chaque image citee doit exister dans le depot : sinon la carte
+    # afficherait une image cassee au premier affichage.
+    images = [donnees["profil"].get("photo")]
+    images += [projet.get("image") for projet in projets_fr]
+    absentes = [
+        url for url in images
+        if url and url.startswith("/assets/")
+        and not os.path.exists(os.path.join(ROOT, "src", url.lstrip("/")))
+    ]
+    check("instantane : images en place", not absentes, ",".join(absentes))
+
+# L'ordre des scripts garantit que window.__CONTENU__ existe quand
+# script.js appelle init().
+with open(os.path.join(ROOT, "src", "index.html"), encoding="utf-8") as flux:
+    html = flux.read()
+position_instantane = html.find("data/contenu.js")
+position_front = html.find("js/script.js")
+check("index.html : instantane charge avant script.js",
+      position_instantane != -1 and position_front != -1
+      and position_instantane < position_front,
+      f"contenu={position_instantane} script={position_front}")
+
+with open(os.path.join(ROOT, "src", "js", "script.js"),
+          encoding="utf-8") as flux:
+    front = flux.read()
+check("script.js : lit l'instantane", "__CONTENU__" in front)
 
 print()
 if FAILED:
